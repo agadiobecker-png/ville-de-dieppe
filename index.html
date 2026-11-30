@@ -1,0 +1,1214 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dans la peau d'un pontier – Le pont Colbert de Dieppe | ECO2NATURE</title>
+    <meta
+      name="description"
+      content="Découvrez l'architecture et la machinerie hydraulique du pont Colbert de Dieppe en 3D interactive et prenez les commandes d'une manœuvre simulée."
+    />
+    <meta property="og:title" content="Dans la peau d'un pontier – Le pont Colbert de Dieppe" />
+    <meta
+      property="og:description"
+      content="Animation interactive 3D et simulation pédagogique consacrées au fonctionnement hydraulique du pont Colbert de Dieppe."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="data:," />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #050a14;
+        user-select: none;
+      }
+
+      #canvas-mount {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+      }
+
+      .brand-watermark {
+        position: fixed;
+        top: 16px;
+        left: 18px;
+        z-index: 10;
+        pointer-events: none;
+        padding: 7px 14px;
+        border-radius: 8px;
+        background: rgba(5, 10, 20, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #f8fafc;
+      }
+
+      .brand-watermark span {
+        color: #fbbf24;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="canvas-mount"></div>
+    <div class="brand-watermark" aria-label="Eco2NATURE">Eco<span>2</span>NATURE</div>
+
+    <script>
+      (async function initPontColbertApp() {
+        const [THREE, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
+          import('https://esm.sh/three@0.170.0'),
+          import('https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js'),
+          import('https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js'),
+        ]);
+
+      const MACHINERY_ORDER = ['pivot', 'appuis', 'galets', 'verins', 'circuits', 'commande', 'basculement'];
+
+      const ANIMATION_SEQUENCE = [
+        {
+          cam: 'aerial',
+          duration: 5500,
+          cutaway: false,
+          mech: { signal: 'green', barriers: false, lift: 0, tilt: 0, rot: 0, boat: 0, flow: false },
+        },
+        {
+          cam: 'pollet',
+          duration: 4500,
+          cutaway: false,
+          mech: { signal: 'green', barriers: false, lift: 0, tilt: 0, rot: 0, boat: 0, flow: false },
+        },
+        {
+          cam: 'centre',
+          duration: 5500,
+          cutaway: false,
+          mech: { signal: 'red', barriers: true, lift: 0, tilt: 0, rot: 0, boat: 0, flow: false },
+        },
+        {
+          cam: 'machinerie',
+          duration: 6000,
+          cutaway: true,
+          highlight: 'pivot',
+          mech: { signal: 'red', barriers: true, lift: 1, tilt: 0, rot: 0, boat: 0, flow: true },
+        },
+        {
+          cam: 'sous_pont',
+          duration: 5500,
+          cutaway: true,
+          highlight: 'basculement',
+          mech: { signal: 'red', barriers: true, lift: 1, tilt: 1, rot: 0, boat: 0, flow: true },
+        },
+        {
+          cam: 'rotation_follow',
+          duration: 7500,
+          cutaway: false,
+          mech: { signal: 'red', barriers: true, lift: 1, tilt: 1, rot: 90, boat: 0.05, flow: true },
+        },
+        {
+          cam: 'chenal',
+          duration: 8500,
+          cutaway: false,
+          mech: { signal: 'red', barriers: true, lift: 1, tilt: 1, rot: 90, boat: 1, flow: false },
+        },
+        {
+          cam: 'aerial',
+          duration: 5500,
+          cutaway: false,
+          mech: { signal: 'red', barriers: true, lift: 1, tilt: 1, rot: 0, boat: 1, flow: true },
+        },
+        {
+          cam: 'machinerie',
+          duration: 4500,
+          cutaway: true,
+          highlight: 'appuis',
+          mech: { signal: 'red', barriers: true, lift: 0, tilt: 0, rot: 0, boat: 1, flow: false },
+        },
+        {
+          cam: 'aerial',
+          duration: 5500,
+          cutaway: false,
+          mech: { signal: 'green', barriers: false, lift: 0, tilt: 0, rot: 0, boat: 1, flow: false },
+        },
+      ];
+
+      /* =========================================================================
+         3. TEXTURES PROCÉDURALES PBR
+         ========================================================================= */
+      function createTextures(maxAniso) {
+        const mk = (w, h) => {
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          return [c, c.getContext('2d')];
+        };
+        const toTex = (c, rx, ry) => {
+          const t = new THREE.CanvasTexture(c);
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(rx, ry);
+          t.anisotropy = maxAniso;
+          t.colorSpace = THREE.SRGBColorSpace;
+          return t;
+        };
+
+        // Granit des quais
+        const [gc, gctx] = mk(512, 512);
+        gctx.fillStyle = '#5c6168';
+        gctx.fillRect(0, 0, 512, 512);
+        for (let r = 0; r < 8; r++) {
+          const off = (r % 2) * 64;
+          for (let c = -1; c <= 4; c++) {
+            const s = 78 + Math.floor(Math.sin(r * 7.3 + c * 13.1) * 14);
+            gctx.fillStyle = `rgb(${s + 4},${s + 6},${s + 9})`;
+            gctx.fillRect(c * 128 + off + 3, r * 64 + 3, 122, 58);
+          }
+        }
+
+        // Chaussée bitume
+        const [ac, actx] = mk(512, 512);
+        actx.fillStyle = '#252a32';
+        actx.fillRect(0, 0, 512, 512);
+        actx.fillStyle = '#cbd5e1';
+        actx.fillRect(0, 26, 512, 10);
+        actx.fillRect(0, 476, 512, 10);
+        actx.fillStyle = '#e2e8f0';
+        for (let x = 20; x < 512; x += 96) actx.fillRect(x, 250, 56, 12);
+
+        // Tôle rivetée 1889
+        const [ic, ictx] = mk(256, 256);
+        ictx.fillStyle = '#333d4b';
+        ictx.fillRect(0, 0, 256, 256);
+        ictx.strokeStyle = '#232a34';
+        ictx.lineWidth = 4;
+        ictx.strokeRect(4, 4, 248, 248);
+        ictx.fillStyle = '#4a5668';
+        for (let k = 16; k <= 240; k += 28) {
+          for (const e of [16, 240]) {
+            ictx.beginPath();
+            ictx.arc(k, e, 3.5, 0, Math.PI * 2);
+            ictx.fill();
+            ictx.beginPath();
+            ictx.arc(e, k, 3.5, 0, Math.PI * 2);
+            ictx.fill();
+          }
+        }
+
+        // Façades Dieppe & Pollet
+        const makeFacade = (bg, cols, rows) => {
+          const [fc, fctx] = mk(512, 512);
+          fctx.fillStyle = bg;
+          fctx.fillRect(0, 0, 512, 512);
+          const cw = 512 / cols;
+          const rh = 512 / rows;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = c * cw + cw * 0.22;
+              const y = r * rh + rh * 0.18;
+              const ww = cw * 0.56;
+              const wh = rh * 0.66;
+              fctx.fillStyle = '#1b2638';
+              fctx.fillRect(x, y, ww, wh);
+              fctx.strokeStyle = '#ece6da';
+              fctx.lineWidth = 5;
+              fctx.strokeRect(x, y, ww, wh);
+              if ((r + c) % 3 === 0) {
+                fctx.fillStyle = 'rgba(255,196,115,0.34)';
+                fctx.fillRect(x + 5, y + 5, ww - 10, wh - 10);
+              }
+            }
+          }
+          return toTex(fc, 1, 1);
+        };
+
+        // Planches bois trottoirs
+        const [wc, wctx] = mk(256, 256);
+        wctx.fillStyle = '#6f5843';
+        wctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 24) {
+          wctx.fillStyle = y % 48 === 0 ? '#78604a' : '#65503d';
+          wctx.fillRect(0, y + 1, 256, 22);
+        }
+
+        // Pavés
+        const [cc, cctx] = mk(256, 256);
+        cctx.fillStyle = '#474e59';
+        cctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 16) {
+          const off = ((y / 16) % 2) * 12;
+          for (let x = -12; x < 256; x += 24) {
+            const s = 68 + ((x * 7 + y * 11) % 22);
+            cctx.fillStyle = `rgb(${s},${s + 4},${s + 10})`;
+            cctx.fillRect(x + off + 2, y + 2, 20, 12);
+          }
+        }
+
+        return {
+          granite: toTex(gc, 6, 1),
+          asphalt: toTex(ac, 5, 1),
+          iron: toTex(ic, 4, 2),
+          facadeTown: makeFacade('#cfc3af', 4, 4),
+          facadePollet: makeFacade('#9e5c47', 3, 3),
+          wood: toTex(wc, 14, 1),
+          cobble: toTex(cc, 10, 10),
+        };
+      }
+
+      /* =========================================================================
+         4. MOTEUR 3D THREE.JS COMPLET (PORT DE DIEPPE + PONT COLBERT + MACHINERIE)
+         ========================================================================= */
+      const PIVOT_X = 25.0;
+      const QUAY_Y = 3.2;
+
+      const CAMERA_POSES = {
+        home: { pos: new THREE.Vector3(-42, 24, 54), target: new THREE.Vector3(6, 5, 0) },
+        aerial: { pos: new THREE.Vector3(-12, 54, 78), target: new THREE.Vector3(6, 4, 2) },
+        pollet: { pos: new THREE.Vector3(62, 16, 36), target: new THREE.Vector3(25, 6, 0) },
+        centre: { pos: new THREE.Vector3(-64, 15, 32), target: new THREE.Vector3(-16, 5, 0) },
+        chenal: { pos: new THREE.Vector3(-6, 13, -78), target: new THREE.Vector3(0, 5, 0) },
+        cabine: { pos: new THREE.Vector3(12, 14.5, 18), target: new THREE.Vector3(23.5, 9.2, 0) },
+        machinerie: { pos: new THREE.Vector3(41, 9.2, 19.5), target: new THREE.Vector3(28, 2.0, 0) },
+        sous_pont: { pos: new THREE.Vector3(13, 3.0, 15.5), target: new THREE.Vector3(28, 2.2, 0) },
+        rotation_follow: { pos: new THREE.Vector3(-18, 28, 48), target: new THREE.Vector3(16, 5, 8) },
+      };
+
+      class PontColbertEngine {
+        constructor(container) {
+          this.container = container;
+
+          this.isSoftwareGl = (() => {
+            try {
+              const canvas = document.createElement('canvas');
+              const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+              if (!gl) return true;
+              const ext = gl.getExtension('WEBGL_debug_renderer_info');
+              const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+              return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+            } catch {
+              return true;
+            }
+          })();
+
+          this.renderer = new THREE.WebGLRenderer({
+            antialias: !this.isSoftwareGl,
+            powerPreference: 'high-performance',
+          });
+          this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.12;
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+          this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+          container.appendChild(this.renderer.domElement);
+
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color('#071122');
+          this.scene.fog = new THREE.FogExp2('#071122', 0.0042);
+
+          this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.3, 550);
+          this.camera.position.copy(CAMERA_POSES.home.pos);
+
+          this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+          this.controls.enableDamping = !this.isSoftwareGl;
+          this.controls.dampingFactor = 0.06;
+          this.controls.minDistance = 8;
+          this.controls.maxDistance = 145;
+          this.controls.maxPolarAngle = Math.PI * 0.485;
+          this.controls.target.copy(CAMERA_POSES.home.target);
+          this.controls.update();
+          this.lastUserInteraction = -Infinity;
+          this.controls.addEventListener('start', () => {
+            this.camActive = false;
+            this.followRot = false;
+            this.homeDrift = false;
+            this.lastUserInteraction = performance.now();
+          });
+
+          const pmrem = new THREE.PMREMGenerator(this.renderer);
+          this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+          pmrem.dispose();
+
+          // Éclairage 3 points chaud/froid
+          this.scene.add(new THREE.HemisphereLight('#7dd3fc', '#0f172a', 0.75));
+          const sun = new THREE.DirectionalLight('#ffe4c4', 1.85);
+          sun.position.set(-48, 68, 46);
+          sun.castShadow = !this.isSoftwareGl;
+          sun.shadow.mapSize.set(2048, 2048);
+          sun.shadow.camera.near = 10;
+          sun.shadow.camera.far = 210;
+          sun.shadow.camera.left = -75;
+          sun.shadow.camera.right = 75;
+          sun.shadow.camera.top = 75;
+          sun.shadow.camera.bottom = -75;
+          sun.shadow.bias = -0.0005;
+          sun.shadow.normalBias = 0.02;
+          this.scene.add(sun);
+
+          const rim = new THREE.DirectionalLight('#60a5fa', 0.75);
+          rim.position.set(60, 34, -55);
+          this.scene.add(rim);
+
+          // Étoiles crépusculaires
+          const stars = new Float32Array(240 * 3);
+          for (let i = 0; i < 240; i++) {
+            const t = Math.random() * Math.PI * 2;
+            const p = Math.random() * Math.PI * 0.38;
+            stars[i * 3] = Math.cos(t) * Math.sin(p) * 240;
+            stars[i * 3 + 1] = Math.cos(p) * 240 + 20;
+            stars[i * 3 + 2] = Math.sin(t) * Math.sin(p) * 240;
+          }
+          const starGeo = new THREE.BufferGeometry();
+          starGeo.setAttribute('position', new THREE.BufferAttribute(stars, 3));
+          this.scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#cbd5e1', size: 0.9 })));
+
+          this.tex = createTextures(this.renderer.capabilities.getMaxAnisotropy());
+          this.partMats = {};
+          MACHINERY_ORDER.forEach((k) => (this.partMats[k] = []));
+
+          this.buildHarbor();
+          this.buildBridge();
+          this.buildMachinery();
+          this.buildTrafficAndBoats();
+
+          this.targetState = {
+            signal: 'green',
+            barriers: false,
+            lift: 0,
+            tilt: 0,
+            rot: 0,
+            boat: 0,
+            flow: false,
+            cutaway: 0,
+            selectedMach: null,
+          };
+          this.curLift = 0;
+          this.curTilt = 0;
+          this.curRot = 0;
+          this.curCutaway = 0;
+          this.curBarrier = 0;
+          this.prevBoatZ = -72;
+          this.homeDrift = false;
+          this.followRot = false;
+          this.camActive = false;
+          this.camTargetPos = CAMERA_POSES.aerial.pos.clone();
+          this.camTargetLook = CAMERA_POSES.aerial.target.clone();
+
+          this.clock = new THREE.Clock();
+          this.elapsed = 0;
+          this._vTmp = new THREE.Vector3();
+          this._camTmp = new THREE.Vector3();
+          this._lookTmp = new THREE.Vector3();
+
+          window.addEventListener('resize', () => {
+            this.camera.aspect = window.innerWidth / window.innerHeight;
+            this.camera.updateProjectionMatrix();
+            this.renderer.setSize(window.innerWidth, window.innerHeight);
+          });
+          this.renderer.domElement.style.cursor = 'grab';
+
+          if (!this.isSoftwareGl) this.renderer.compile(this.scene, this.camera);
+          this.tick();
+        }
+
+        buildHarbor() {
+          // Eau animée du chenal (PBR + onBeforeCompile)
+          this.waterUni = { uTime: { value: 0 }, uBoatZ: { value: -72 }, uBoatSpd: { value: 0 } };
+          const wGeo = new THREE.PlaneGeometry(340, 480, this.isSoftwareGl ? 48 : 96, this.isSoftwareGl ? 64 : 128);
+          wGeo.rotateX(-Math.PI / 2);
+          const wMat = new THREE.MeshPhysicalMaterial({
+            color: '#0c2f48',
+            roughness: 0.16,
+            metalness: 0.12,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.12,
+          });
+          wMat.onBeforeCompile = (sh) => {
+            sh.uniforms.uTime = this.waterUni.uTime;
+            sh.uniforms.uBoatZ = this.waterUni.uBoatZ;
+            sh.uniforms.uBoatSpd = this.waterUni.uBoatSpd;
+            sh.vertexShader =
+              `uniform float uTime; uniform float uBoatZ; uniform float uBoatSpd;
+               varying vec3 vWPos; varying float vCrest;` +
+              sh.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                vec4 wp = modelMatrix * vec4(transformed, 1.0);
+                float w1 = sin(wp.x * 0.22 + uTime * 1.45) * cos(wp.z * 0.14 + uTime * 0.95) * 0.16;
+                float w2 = sin(wp.x * 0.55 - uTime * 2.1 + wp.z * 0.31) * 0.06;
+                float dz = wp.z - uBoatZ;
+                float dx = abs(wp.x);
+                float wakeM = smoothstep(-28.0, -1.0, dz) * (1.0 - smoothstep(1.0, 7.0, dz)) * exp(-abs(dx - max(0.0, -dz) * 0.36) * 0.45);
+                float wakeW = sin(dz * 1.8 - uTime * 5.0) * wakeM * uBoatSpd * 0.32;
+                transformed.y += w1 + w2 + wakeW;
+                vWPos = wp.xyz;
+                vCrest = (w1 + w2) + wakeM * uBoatSpd * 0.8;`
+              );
+            sh.fragmentShader =
+              `varying vec3 vWPos; varying float vCrest;` +
+              sh.fragmentShader.replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                float foam = smoothstep(0.14, 0.42, vCrest);
+                float edge = (1.0 - smoothstep(0.0, 2.2, abs(abs(vWPos.x) - 22.0))) * 0.22;
+                vec3 deep = vec3(0.03, 0.14, 0.24);
+                vec3 shal = vec3(0.07, 0.28, 0.36);
+                diffuseColor.rgb = mix(deep, shal, smoothstep(4.0, 22.0, abs(vWPos.x)));
+                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.86, 0.93), clamp(foam + edge, 0.0, 0.55));`
+              );
+          };
+          const water = new THREE.Mesh(wGeo, wMat);
+          water.receiveShadow = true;
+          this.scene.add(water);
+
+          const gran = new THREE.MeshStandardMaterial({ map: this.tex.granite, roughness: 0.86 });
+          const cob = new THREE.MeshStandardMaterial({ map: this.tex.cobble, roughness: 0.88 });
+          const road = new THREE.MeshStandardMaterial({ map: this.tex.asphalt, roughness: 0.82 });
+          const ironD = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.42, metalness: 0.78 });
+          const roofM = new THREE.MeshStandardMaterial({ color: '#252d3a', roughness: 0.68 });
+          const townM = new THREE.MeshStandardMaterial({ map: this.tex.facadeTown, roughness: 0.78 });
+          const polM = new THREE.MeshStandardMaterial({ map: this.tex.facadePollet, roughness: 0.82 });
+
+          // Rive Ouest (Centre-ville) & Rive Est (Le Pollet avec fosse ouverte de machinerie)
+          const addQuayBlock = (cx, cz, w, d, h = QUAY_Y + 2.5, topY = QUAY_Y, withCob = true) => {
+            const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), gran);
+            q.position.set(cx, topY - h / 2, cz);
+            q.receiveShadow = true;
+            q.castShadow = true;
+            this.scene.add(q);
+            if (withCob) {
+              const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), cob);
+              c.rotation.x = -Math.PI / 2;
+              c.position.set(cx, topY + 0.02, cz);
+              c.receiveShadow = true;
+              this.scene.add(c);
+            }
+          };
+          // Rive Ouest + console d'appui sous le nez du pont
+          addQuayBlock(-76, 0, 108, 320);
+          addQuayBlock(-22.1, 0, 2.2, 10, 4.6, QUAY_Y - 1.1, false);
+
+          // Rive Est découpée autour de la fosse hydraulique (X: 22..48, Z: -8.5..+8.5)
+          addQuayBlock(81, -84.25, 118, 151.5);
+          addQuayBlock(81, 84.25, 118, 151.5);
+          addQuayBlock(94, 0, 92, 17);
+          addQuayBlock(35, 0, 26, 17, 3.4, QUAY_Y - 2.3, false);
+
+          // Couronne du chemin de roulement et éclairage d'inspection dans la fosse
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.6, 0.45, 36, 1, true), gran);
+          col.position.set(PIVOT_X, QUAY_Y - 2.1, 0);
+          const pitF = new THREE.Mesh(new THREE.CylinderGeometry(8.0, 8.0, 0.2, 36), ironD);
+          pitF.position.set(PIVOT_X, QUAY_Y - 2.25, 0);
+          const pitLight = new THREE.PointLight('#38bdf8', 18, 34, 1.4);
+          pitLight.position.set(PIVOT_X + 7, QUAY_Y - 0.5, 0);
+          this.scene.add(col, pitF, pitLight);
+
+          // Routes d'accès
+          const rW = new THREE.Mesh(new THREE.PlaneGeometry(90, 7.2), road);
+          rW.rotation.x = -Math.PI / 2;
+          rW.position.set(-67.5, QUAY_Y + 0.05, 0);
+          const rE = new THREE.Mesh(new THREE.PlaneGeometry(75, 7.2), road);
+          rE.rotation.x = -Math.PI / 2;
+          rE.position.set(85.5, QUAY_Y + 0.05, 0);
+          this.scene.add(rW, rE);
+
+          // Bâtiments Centre-ville et Pollet (dégagés du rayon de rotation)
+          const buildings = [
+            [-46, -28, 14, 13, 16, townM],
+            [-46, -46, 14, 15, 15, townM],
+            [-46, 26, 14, 14, 16, townM],
+            [-46, 44, 14, 12, 15, polM],
+            [-66, -30, 16, 15, 20, townM],
+            [-66, 30, 16, 14, 20, townM],
+            [64, -26, 12, 10.5, 14, polM],
+            [64, -42, 12, 12, 13, polM],
+            [64, 26, 12, 11, 14, polM],
+            [64, 42, 12, 9.8, 13, polM],
+            [62, 62, 14, 12.5, 16, polM],
+            [84, 28, 15, 12, 18, polM],
+          ];
+          for (const [bx, bz, bw, bh, bd, bm] of buildings) {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bm);
+            m.position.set(bx, QUAY_Y + bh / 2, bz);
+            m.castShadow = true;
+            m.receiveShadow = true;
+            const r = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.67, 3.4, 4), roofM);
+            r.rotation.y = Math.PI / 4;
+            r.position.set(bx, QUAY_Y + bh + 1.7, bz);
+            this.scene.add(m, r);
+          }
+
+          // Falaise de Dieppe à l'horizon
+          const cliff = new THREE.Mesh(
+            new THREE.BoxGeometry(70, 38, 120),
+            new THREE.MeshStandardMaterial({ color: '#b8b6a6', roughness: 0.95 })
+          );
+          cliff.position.set(145, 18, -155);
+          cliff.rotation.y = -0.22;
+          this.scene.add(cliff);
+        }
+
+        buildBridge() {
+          this.pivotGroup = new THREE.Group();
+          this.pivotGroup.position.set(PIVOT_X, QUAY_Y, 0);
+          this.swingGroup = new THREE.Group();
+          this.pivotGroup.add(this.swingGroup);
+          this.scene.add(this.pivotGroup);
+
+          const trussMat = new THREE.MeshStandardMaterial({
+            color: '#344150',
+            map: this.tex.iron,
+            roughness: 0.44,
+            metalness: 0.78,
+          });
+          const darkMat = new THREE.MeshStandardMaterial({ color: '#222b36', roughness: 0.52, metalness: 0.75 });
+          this.deckRoadMat = new THREE.MeshStandardMaterial({
+            map: this.tex.asphalt,
+            roughness: 0.82,
+            transparent: false,
+            opacity: 1,
+          });
+          this.deckWalkMat = new THREE.MeshStandardMaterial({
+            map: this.tex.wood,
+            roughness: 0.85,
+            transparent: false,
+            opacity: 1,
+          });
+
+          this.deckGroup = new THREE.Group();
+          this.swingGroup.add(this.deckGroup);
+
+          const roadM = new THREE.Mesh(new THREE.BoxGeometry(70.5, 0.34, 5.6), this.deckRoadMat);
+          roadM.position.set(-12.25, -0.11, 0);
+          roadM.castShadow = true;
+          roadM.receiveShadow = true;
+          this.deckGroup.add(roadM);
+
+          const walkGeo = new THREE.BoxGeometry(70.5, 0.28, 1.5);
+          for (const z of [-3.55, 3.55]) {
+            const wm = new THREE.Mesh(walkGeo, this.deckWalkMat);
+            wm.position.set(-12.25, -0.02, z);
+            wm.receiveShadow = true;
+            this.deckGroup.add(wm);
+          }
+
+          // Longitudinals sous tablier
+          for (const z of [-2.8, 0, 2.8]) {
+            const st = new THREE.Mesh(new THREE.BoxGeometry(70.4, 0.44, 0.34), darkMat);
+            st.position.set(-12.25, -0.46, z);
+            this.swingGroup.add(st);
+          }
+
+          // Poutres maîtresses courbes à croix de Saint-André (70.5 m : -47.5 .. +23)
+          const xs = [-47.5, -41.5, -35.5, -29.5, -23.5, -17.5, -11.5, -5.5, 0, 5.8, 11.6, 17.4, 23.0];
+          const hAt = (x) =>
+            x <= 0 ? 3.2 + Math.pow(1 - Math.abs(x) / 47.5, 0.72) * 3.9 : 3.4 + Math.pow(1 - x / 23.0, 0.78) * 3.7;
+          const beamBetween = (p1, p2, thick, mat) => {
+            const d = p1.distanceTo(p2);
+            const m = new THREE.Mesh(new THREE.BoxGeometry(d, thick, thick), mat);
+            m.position.copy(p1).add(p2).multiplyScalar(0.5);
+            m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), p2.clone().sub(p1).normalize());
+            m.castShadow = true;
+            this.swingGroup.add(m);
+          };
+
+          for (const z of [-2.85, 2.85]) {
+            for (let i = 0; i < xs.length; i++) {
+              const x = xs[i];
+              const h = hAt(x);
+              beamBetween(new THREE.Vector3(x, 0.1, z), new THREE.Vector3(x, h, z), 0.28, trussMat);
+              if (i < xs.length - 1) {
+                const xn = xs[i + 1];
+                const hn = hAt(xn);
+                beamBetween(new THREE.Vector3(x, h, z), new THREE.Vector3(xn, hn, z), 0.34, trussMat);
+                beamBetween(new THREE.Vector3(x, 0.25, z), new THREE.Vector3(xn, 0.25, z), 0.32, darkMat);
+                beamBetween(new THREE.Vector3(x, 0.25, z), new THREE.Vector3(xn, hn, z), 0.15, trussMat);
+                beamBetween(new THREE.Vector3(x, h, z), new THREE.Vector3(xn, 0.25, z), 0.15, trussMat);
+              }
+            }
+          }
+
+          for (const x of [-23.5, -17.5, -11.5, -5.5, 0, 5.8, 11.6]) {
+            const h = hAt(x);
+            beamBetween(new THREE.Vector3(x, h - 0.15, -2.85), new THREE.Vector3(x, h - 0.15, 2.85), 0.24, darkMat);
+          }
+
+          // Garde-corps piétons
+          for (const zr of [-4.25, 4.25]) {
+            beamBetween(new THREE.Vector3(-47.5, 1.35, zr), new THREE.Vector3(23, 1.35, zr), 0.09, darkMat);
+          }
+
+          // Cabine de commande surélevée (style 1946)
+          const cab = new THREE.Group();
+          cab.position.set(-1.5, 4.55, 0);
+          this.swingGroup.add(cab);
+          const legG = new THREE.BoxGeometry(0.28, 4.5, 0.28);
+          for (const [lx, lz] of [
+            [-1.8, -2.6],
+            [1.8, -2.6],
+            [-1.8, 2.6],
+            [1.8, 2.6],
+          ]) {
+            const l = new THREE.Mesh(legG, darkMat);
+            l.position.set(lx, -2.1, lz);
+            cab.add(l);
+          }
+          const cabWall = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.42, metalness: 0.35 });
+          const cabGlass = new THREE.MeshStandardMaterial({
+            color: '#bae6fd',
+            roughness: 0.08,
+            metalness: 0.15,
+            transparent: true,
+            opacity: 0.42,
+            depthWrite: false,
+          });
+          this.cabinLampMat = new THREE.MeshStandardMaterial({
+            color: '#22c55e',
+            emissive: '#22c55e',
+            emissiveIntensity: 1.6,
+          });
+
+          const cFloor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.25, 4.6), darkMat);
+          const cPanel = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.95, 4.4), cabWall);
+          cPanel.position.y = 0.6;
+          const cGlass = new THREE.Mesh(new THREE.BoxGeometry(4.05, 1.35, 4.25), cabGlass);
+          cGlass.position.y = 1.75;
+          const cRoof = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.24, 5.0), darkMat);
+          cRoof.position.y = 2.52;
+          const cLamp = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), this.cabinLampMat);
+          cLamp.position.y = 2.82;
+          cab.add(cFloor, cPanel, cGlass, cRoof, cLamp);
+        }
+
+        buildMachinery() {
+          this.pitGroup = new THREE.Group();
+          this.pitGroup.position.set(PIVOT_X, QUAY_Y, 0);
+          this.scene.add(this.pitGroup);
+
+          this.bridgeMechGroup = new THREE.Group();
+          this.swingGroup.add(this.bridgeMechGroup);
+
+          const mkMat = (id, col, rough, metal) => {
+            const m = new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal });
+            this.partMats[id].push(m);
+            return m;
+          };
+
+          // 1. Pivot central & presse
+          const pivBase = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.85, 1.3, 24), mkMat('pivot', '#2c3542', 0.45, 0.82));
+          pivBase.position.y = -1.6;
+          this.pivotRam = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 1.6, 20), mkMat('pivot', '#e2e8f0', 0.14, 0.96));
+          this.pivotRam.position.y = -0.75;
+          this.pitGroup.add(pivBase, this.pivotRam);
+
+          // 2. Galets & rail circulaire
+          const rail = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.22, 12, 48), mkMat('galets', '#64748b', 0.3, 0.9));
+          rail.rotation.x = Math.PI / 2;
+          rail.position.y = -0.35;
+          this.pitGroup.add(rail);
+
+          this.rollers = [];
+          const rGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.65, 16);
+          rGeo.rotateZ(Math.PI / 2);
+          const rMat = mkMat('galets', '#c8923a', 0.28, 0.88);
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2;
+            const rm = new THREE.Mesh(rGeo, rMat);
+            rm.position.set(Math.cos(a) * 6.8, -0.1, Math.sin(a) * 6.8);
+            rm.rotation.y = -a;
+            this.bridgeMechGroup.add(rm);
+            this.rollers.push(rm);
+          }
+
+          // 3. Appuis et calages fixes
+          const apMat = mkMat('appuis', '#2c3542', 0.45, 0.82);
+          const wMat = mkMat('appuis', '#d97706', 0.4, 0.5);
+          this.wedges = [];
+          for (const zs of [-3.2, 3.2]) {
+            for (const xp of [-46.8, 22.2]) {
+              const isEast = xp > 0;
+              const pedH = isEast ? 1.85 : 0.72;
+              const ped = new THREE.Mesh(new THREE.BoxGeometry(1.6, pedH, 2.2), apMat);
+              ped.position.set(xp, isEast ? -1.35 : -0.74, zs);
+              const wed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 1.8), wMat);
+              wed.position.set(xp, -0.34, zs);
+              this.pitGroup.add(ped, wed);
+              this.wedges.push({ mesh: wed, sign: zs < 0 ? -1 : 1 });
+            }
+          }
+
+          // 4. Vérins hydrauliques (basculement + rotation)
+          const vBodyM = mkMat('verins', '#d97706', 0.4, 0.5);
+          const vRodM = mkMat('verins', '#e2e8f0', 0.14, 0.96);
+          this.tiltRods = [];
+          for (const zo of [-2.4, 2.4]) {
+            const b = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.1, 16), vBodyM);
+            b.position.set(9.5, -1.3, zo);
+            const r = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.8, 16), vRodM);
+            r.position.set(9.5, -0.6, zo);
+            this.pitGroup.add(b, r);
+            this.tiltRods.push(r);
+          }
+          this.rotRods = [];
+          for (const zo of [-4.2, 4.2]) {
+            const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 4.2, 16), vBodyM);
+            hb.rotation.z = Math.PI / 2;
+            hb.position.set(5.2, -1.25, zo);
+            const hr = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 3.6, 16), vRodM);
+            hr.rotation.z = Math.PI / 2;
+            hr.position.set(3.2, -1.25, zo);
+            this.pitGroup.add(hb, hr);
+            this.rotRods.push(hr);
+          }
+
+          // 5. Circuits hydrauliques à eau sous pression
+          this.pipeCurves = [
+            new THREE.CatmullRomCurve3([
+              new THREE.Vector3(14, -1.9, -3.5),
+              new THREE.Vector3(9.5, -1.9, -2.4),
+              new THREE.Vector3(5.2, -1.6, -4.2),
+              new THREE.Vector3(0, -1.8, -1.2),
+            ]),
+            new THREE.CatmullRomCurve3([
+              new THREE.Vector3(14, -1.9, 3.5),
+              new THREE.Vector3(9.5, -1.9, 2.4),
+              new THREE.Vector3(5.2, -1.6, 4.2),
+              new THREE.Vector3(0, -1.8, 1.2),
+            ]),
+          ];
+          const cMat = mkMat('circuits', '#b8683c', 0.34, 0.85);
+          for (const cv of this.pipeCurves) {
+            this.pitGroup.add(new THREE.Mesh(new THREE.TubeGeometry(cv, 32, 0.14, 10, false), cMat));
+          }
+          const pulseMat = new THREE.MeshStandardMaterial({
+            color: '#38bdf8',
+            emissive: '#0284c7',
+            emissiveIntensity: 1.8,
+          });
+          this.pulses = [];
+          const pGeo = new THREE.SphereGeometry(0.22, 10, 10);
+          for (let c = 0; c < 2; c++) {
+            for (let k = 0; k < 5; k++) {
+              const pm = new THREE.Mesh(pGeo, pulseMat);
+              this.pitGroup.add(pm);
+              this.pulses.push({ mesh: pm, c, off: k / 5 });
+            }
+          }
+
+          // 6. Mécanisme de basculement
+          const crad = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.65, 5.4), mkMat('basculement', '#2c3542', 0.45, 0.82));
+          crad.position.set(11.0, -0.35, 0);
+          const cw = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.15, 6.2), mkMat('basculement', '#c8923a', 0.28, 0.88));
+          cw.position.set(19.5, -0.55, 0);
+          this.bridgeMechGroup.add(crad, cw);
+
+          // 7. Système de commande
+          const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.2, 12), mkMat('commande', '#c8923a', 0.28, 0.88));
+          sh.position.set(2.4, 2.1, -3.6);
+          this.bridgeMechGroup.add(sh);
+        }
+
+        buildTrafficAndBoats() {
+          const postMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.7 });
+          const redB = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 });
+          const whiB = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
+          this.barrierArms = [];
+          this.signals = [];
+
+          const mkGate = (xp, zs, flip) => {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 1.3, 10), postMat);
+            p.position.set(xp, QUAY_Y + 0.65, zs);
+            this.scene.add(p);
+
+            const arm = new THREE.Group();
+            arm.position.set(xp, QUAY_Y + 1.1, zs);
+            for (let s = 0; s < 6; s++) {
+              const seg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.75), s % 2 === 0 ? redB : whiB);
+              seg.position.z = -flip * (0.45 + s * 0.75);
+              arm.add(seg);
+            }
+            this.scene.add(arm);
+            this.barrierArms.push(arm);
+
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 8), postMat);
+            pole.position.set(xp - flip * 1.4, QUAY_Y + 1.6, zs + flip * 0.6);
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.1, 0.45), postMat);
+            box.position.set(xp - flip * 1.4, QUAY_Y + 2.8, zs + flip * 0.6);
+            const rM = new THREE.MeshStandardMaterial({ color: '#450a0a', emissive: '#ef4444', emissiveIntensity: 0 });
+            const oM = new THREE.MeshStandardMaterial({ color: '#451a03', emissive: '#f59e0b', emissiveIntensity: 0 });
+            const gM = new THREE.MeshStandardMaterial({ color: '#052e16', emissive: '#22c55e', emissiveIntensity: 2.2 });
+            const lG = new THREE.SphereGeometry(0.13, 10, 10);
+            const rL = new THREE.Mesh(lG, rM);
+            const oL = new THREE.Mesh(lG, oM);
+            const gL = new THREE.Mesh(lG, gM);
+            rL.position.set(xp - flip * 1.4, QUAY_Y + 3.12, zs + flip * 0.6);
+            oL.position.set(xp - flip * 1.4, QUAY_Y + 2.8, zs + flip * 0.6);
+            gL.position.set(xp - flip * 1.4, QUAY_Y + 2.48, zs + flip * 0.6);
+            this.scene.add(pole, box, rL, oL, gL);
+            this.signals.push({ r: rM, o: oM, g: gM });
+          };
+          mkGate(-24.8, 3.8, 1);
+          mkGate(-24.8, -3.8, -1);
+          mkGate(49.8, 3.8, 1);
+          mkGate(49.8, -3.8, -1);
+
+          // Véhicules
+          this.vehicles = [];
+          const carCols = ['#3b82f6', '#e2e8f0', '#b91c1c', '#0f766e', '#eab308'];
+          const tireMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 });
+          const cabM = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.15, metalness: 0.4 });
+          const mkCar = (dir, sx, col) => {
+            const g = new THREE.Group();
+            const bm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.28, metalness: 0.65 });
+            const ch = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.72, 1.68), bm);
+            ch.position.y = 0.52;
+            ch.castShadow = true;
+            const cb = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.62, 1.42), cabM);
+            cb.position.set(-0.2, 1.12, 0);
+            g.add(ch, cb);
+            const wG = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
+            wG.rotateX(Math.PI / 2);
+            for (const [wx, wz] of [
+              [-1.15, -0.82],
+              [-1.15, 0.82],
+              [1.15, -0.82],
+              [1.15, 0.82],
+            ]) {
+              const w = new THREE.Mesh(wG, tireMat);
+              w.position.set(wx, 0.32, wz);
+              g.add(w);
+            }
+            g.position.set(sx, QUAY_Y + 0.05, dir === 1 ? 1.4 : -1.4);
+            g.rotation.y = dir === 1 ? 0 : Math.PI;
+            this.scene.add(g);
+            return { g, dir, x: sx, spd: 6.5, max: 6.8 + Math.random() * 1.4 };
+          };
+          this.vehicles.push(
+            mkCar(1, -55, carCols[0]),
+            mkCar(1, -18, carCols[1]),
+            mkCar(-1, 68, carCols[2]),
+            mkCar(-1, 12, carCols[3]),
+            mkCar(1, 32, carCols[4])
+          );
+
+          // Piétons
+          this.peds = [];
+          const coats = ['#f97316', '#38bdf8', '#facc15', '#a855f7'];
+          for (let i = 0; i < 4; i++) {
+            const pg = new THREE.Group();
+            const lL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), postMat);
+            lL.position.set(0, 0.33, -0.09);
+            const lR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.14), postMat);
+            lR.position.set(0, 0.33, 0.09);
+            const tr = new THREE.Mesh(
+              new THREE.BoxGeometry(0.36, 0.72, 0.24),
+              new THREE.MeshStandardMaterial({ color: coats[i], roughness: 0.75 })
+            );
+            tr.position.y = 0.98;
+            const hd = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshStandardMaterial({ color: '#e5b899' }));
+            hd.position.y = 1.52;
+            pg.add(lL, lR, tr, hd);
+            const dir = i % 2 === 0 ? 1 : -1;
+            const x = -32 + i * 24;
+            pg.position.set(x, QUAY_Y + 0.12, i < 2 ? -3.55 : 3.55);
+            pg.rotation.y = dir === 1 ? 0 : Math.PI;
+            this.scene.add(pg);
+            this.peds.push({ g: pg, dir, x, spd: 1.75, lL, lR });
+          }
+
+          // Chalutier dieppois principal
+          this.vessel = new THREE.Group();
+          this.vessel.position.z = -72;
+          this.scene.add(this.vessel);
+
+          const hShape = new THREE.Shape();
+          hShape.moveTo(-3.4, -10.5);
+          hShape.lineTo(3.4, -10.5);
+          hShape.quadraticCurveTo(3.8, 3.0, 0, 12.0);
+          hShape.quadraticCurveTo(-3.8, 3.0, -3.4, -10.5);
+          const hGeo = new THREE.ExtrudeGeometry(hShape, { depth: 3.2, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.3 });
+          hGeo.rotateX(Math.PI / 2);
+          const hullM = new THREE.MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.48, metalness: 0.25 });
+          const hull = new THREE.Mesh(hGeo, hullM);
+          hull.position.y = 2.6;
+          hull.castShadow = true;
+          const wh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 5.2), whiB);
+          wh.position.set(0, 4.65, -3.5);
+          wh.castShadow = true;
+          const mast = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.22, 8.8, 10),
+            new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.38, metalness: 0.6 })
+          );
+          mast.position.set(0, 8.4, 2.2);
+          this.wakeMat = new THREE.MeshBasicMaterial({
+            color: '#e0f2fe',
+            transparent: true,
+            opacity: 0.35,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          });
+          const wG = new THREE.PlaneGeometry(4.5, 22);
+          wG.rotateX(-Math.PI / 2);
+          this.wakeL = new THREE.Mesh(wG, this.wakeMat);
+          this.wakeL.position.set(-3.2, 0.12, -20);
+          this.wakeL.rotation.y = 0.26;
+          this.wakeR = new THREE.Mesh(wG, this.wakeMat);
+          this.wakeR.position.set(3.2, 0.12, -20);
+          this.wakeR.rotation.y = -0.26;
+          this.vessel.add(hull, wh, mast, this.wakeL, this.wakeR);
+
+          // Bateaux amarrés en arrière-plan
+          this.moored = [];
+          for (const [mx, mz, mr] of [
+            [-13.5, 92, 0.08],
+            [13.5, 108, -0.05],
+          ]) {
+            const mg = new THREE.Group();
+            const mh = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.0, 12.0), hullM);
+            mh.position.y = 0.8;
+            const mc = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.1, 3.6), whiB);
+            mc.position.set(0, 2.6, -2.0);
+            mg.add(mh, mc);
+            mg.position.set(mx, 0, mz);
+            mg.rotation.y = mr;
+            this.scene.add(mg);
+            this.moored.push(mg);
+          }
+        }
+
+        setState(partial) {
+          Object.assign(this.targetState, partial);
+          const hex =
+            this.targetState.signal === 'green' ? 0x22c55e : this.targetState.signal === 'orange' ? 0xf59e0b : 0xef4444;
+          this.cabinLampMat.color.setHex(hex);
+          this.cabinLampMat.emissive.setHex(hex);
+        }
+
+        flyTo(preset) {
+          if (performance.now() - this.lastUserInteraction < 8000) return;
+          this.homeDrift = false;
+          this.followRot = preset === 'rotation_follow';
+          const p = CAMERA_POSES[preset];
+          if (!p) return;
+          this.camTargetPos.copy(p.pos);
+          this.camTargetLook.copy(p.target);
+          this.camActive = true;
+        }
+
+        afterDraw(cb) {
+          const gl = this.renderer.getContext();
+          if (!gl.fenceSync) {
+            window.setTimeout(cb, 32);
+            return;
+          }
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            if (sync && gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.UNSIGNALED) {
+              window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              window.setTimeout(cb, 80);
+            }
+          };
+          window.setTimeout(poll, 5);
+        }
+
+        tick = () => {
+          const dt = Math.min(this.clock.getDelta(), 0.05);
+          this.elapsed += dt;
+          const el = this.elapsed;
+
+          this.curLift = THREE.MathUtils.damp(this.curLift, this.targetState.lift, 3.2, dt);
+          this.curTilt = THREE.MathUtils.damp(this.curTilt, this.targetState.tilt, 3.0, dt);
+          this.curRot = THREE.MathUtils.damp(this.curRot, this.targetState.rot, 2.6, dt);
+          this.curCutaway = THREE.MathUtils.damp(this.curCutaway, this.targetState.cutaway, 4.5, dt);
+
+          const rotRad = THREE.MathUtils.degToRad(this.curRot);
+          this.pivotGroup.rotation.y = rotRad;
+          this.swingGroup.position.y = this.curLift * 0.42;
+          this.swingGroup.rotation.z = -this.curTilt * 0.032;
+
+          const op = 1 - THREE.MathUtils.clamp(this.curCutaway, 0, 1) * 0.88;
+          const isTrans = op < 0.995;
+          if (this.deckRoadMat.transparent !== isTrans) {
+            this.deckRoadMat.transparent = isTrans;
+            this.deckWalkMat.transparent = isTrans;
+            this.deckRoadMat.needsUpdate = true;
+            this.deckWalkMat.needsUpdate = true;
+          }
+          this.deckRoadMat.opacity = op;
+          this.deckWalkMat.opacity = op;
+          this.deckGroup.visible = op > 0.16;
+
+          // Machinerie
+          this.pivotRam.position.y = -0.95 + this.curLift * 0.55;
+          this.wedges.forEach((w) => {
+            w.mesh.position.z = w.sign * (3.2 + this.curLift * 0.75);
+          });
+          this.tiltRods.forEach((r) => (r.position.y = -0.8 + this.curTilt * 0.65));
+          const rn = Math.min(1, Math.abs(rotRad) / (Math.PI / 2));
+          this.rotRods[0].position.x = 3.2 - rn * 1.5;
+          this.rotRods[1].position.x = 3.2 + rn * 1.5;
+          this.rollers.forEach((r) => (r.rotation.x = rotRad * 4.5));
+
+          this.pulses.forEach((p) => {
+            p.mesh.visible = this.targetState.flow;
+            if (this.targetState.flow) {
+              this.pipeCurves[p.c].getPointAt((el * 0.55 + p.off) % 1, this._vTmp);
+              p.mesh.position.copy(this._vTmp);
+            }
+          });
+
+          MACHINERY_ORDER.forEach((k) => {
+            const act = k === this.targetState.selectedMach;
+            const pulse = act ? 0.55 + Math.sin(el * 4) * 0.2 : 0;
+            this.partMats[k].forEach((m) => {
+              m.emissive.setHex(act ? 0xf59e0b : 0x000000);
+              m.emissiveIntensity = pulse;
+            });
+          });
+
+          // Feux & barrières
+          this.signals.forEach((s) => {
+            s.r.emissiveIntensity = this.targetState.signal === 'red' ? 2.4 : 0;
+            s.o.emissiveIntensity = this.targetState.signal === 'orange' ? 2.4 : 0;
+            s.g.emissiveIntensity = this.targetState.signal === 'green' ? 2.4 : 0;
+          });
+          this.curBarrier = THREE.MathUtils.damp(this.curBarrier, this.targetState.barriers ? Math.PI / 2 : 0, 5.5, dt);
+          this.barrierArms.forEach((a, i) => {
+            a.rotation.x = (i % 2 === 0 ? 1 : -1) * (Math.PI / 2 - this.curBarrier);
+          });
+
+          // Trafic routier et piéton (évacuation rapide si feu rouge pour ne jamais flotter sur le chenal)
+          const canCross =
+            this.curRot < 0.8 && this.curLift < 0.08 && this.curTilt < 0.08 && this.targetState.signal === 'green' && !this.targetState.barriers;
+          const deckActive = this.curRot > 0.4 || this.curLift > 0.05 || this.curTilt > 0.05;
+          for (const v of this.vehicles) {
+            let blk = false;
+            const onDeck = v.x > -26.5 && v.x < 50.5;
+            if (!canCross) {
+              if (v.dir === 1 && v.x > -36 && v.x <= -26.5) blk = true;
+              if (v.dir === -1 && v.x < 61 && v.x >= 50.5) blk = true;
+            }
+            for (const o of this.vehicles) {
+              if (o !== v && o.dir === v.dir && (o.x - v.x) * v.dir > 0 && (o.x - v.x) * v.dir < 8.5) blk = true;
+            }
+            const targetSpd = blk ? 0 : !canCross && onDeck ? v.max * 2.3 : v.max;
+            v.spd = THREE.MathUtils.damp(v.spd, targetSpd, 5.0, dt);
+            v.x += v.dir * v.spd * dt;
+            if (deckActive && v.x > -26 && v.x < 50) {
+              v.x = v.dir === 1 ? 52 : -29;
+            }
+            if (v.dir === 1 && v.x > 90) v.x = -75;
+            if (v.dir === -1 && v.x < -75) v.x = 90;
+            v.g.position.x = v.x;
+          }
+          for (let i = 0; i < this.peds.length; i++) {
+            const p = this.peds[i];
+            let pb = false;
+            const onDeck = p.x > -25.5 && p.x < 49.5;
+            if (!canCross) {
+              if (p.dir === 1 && p.x > -31 && p.x <= -25.5) pb = true;
+              if (p.dir === -1 && p.x < 56 && p.x >= 49.5) pb = true;
+            }
+            const sp = pb ? 0 : !canCross && onDeck ? p.spd * 4.5 : p.spd;
+            p.x += p.dir * sp * dt;
+            if (deckActive && p.x > -25 && p.x < 49) {
+              p.x = p.dir === 1 ? 52 : -28;
+            }
+            if (p.dir === 1 && p.x > 66) p.x = -46;
+            if (p.dir === -1 && p.x < -46) p.x = 66;
+            p.g.position.x = p.x;
+            const sw = sp > 0.1 ? Math.sin(el * 7 + i) * 0.45 : 0;
+            p.lL.rotation.z = sw;
+            p.lR.rotation.z = -sw;
+          }
+
+          // Bateau & sillage
+          if (this.targetState.boat <= 0.01 && this.vessel.position.z > 55) {
+            this.vessel.position.z = -78;
+            this.prevBoatZ = -78;
+          }
+          const tz = THREE.MathUtils.lerp(-72, 86, THREE.MathUtils.clamp(this.targetState.boat, 0, 1));
+          const bz = THREE.MathUtils.damp(this.vessel.position.z, tz, 1.4, dt);
+          const bSpd = Math.min(1, Math.abs(bz - this.prevBoatZ) / Math.max(dt, 0.001) / 10);
+          this.prevBoatZ = bz;
+          this.vessel.position.z = bz;
+          this.vessel.position.y = Math.sin(el * 1.4) * 0.14;
+          this.vessel.rotation.z = Math.sin(el * 1.1) * 0.025;
+          this.wakeMat.opacity = THREE.MathUtils.clamp(bSpd * 0.55, 0.04, 0.55);
+
+          this.moored.forEach((m, i) => (m.position.y = Math.sin(el * 1.2 + i * 1.7) * 0.12));
+
+          this.waterUni.uTime.value = el;
+          this.waterUni.uBoatZ.value = bz;
+          this.waterUni.uBoatSpd.value = bSpd;
+
+          // Caméra lissée
+          if (this.followRot) {
+            this._lookTmp.set(PIVOT_X - Math.cos(rotRad) * 16, QUAY_Y + 2.5, Math.sin(rotRad) * 16);
+            this._camTmp.set(
+              PIVOT_X - Math.cos(rotRad) * 44 - Math.sin(rotRad) * 26,
+              QUAY_Y + 22,
+              Math.sin(rotRad) * 44 - Math.cos(rotRad) * 26
+            );
+            this.camera.position.lerp(this._camTmp, 1 - Math.exp(-3 * dt));
+            this.controls.target.lerp(this._lookTmp, 1 - Math.exp(-3.2 * dt));
+          } else if (this.camActive) {
+            this.camera.position.lerp(this.camTargetPos, 1 - Math.exp(-4 * dt));
+            this.controls.target.lerp(this.camTargetLook, 1 - Math.exp(-4.2 * dt));
+            if (this.camera.position.distanceTo(this.camTargetPos) < 0.25) this.camActive = false;
+          } else if (this.homeDrift) {
+            this.camera.position.x = CAMERA_POSES.home.pos.x + Math.sin(el * 0.14) * 5.5;
+            this.camera.position.z = CAMERA_POSES.home.pos.z + Math.cos(el * 0.11) * 4.0;
+          }
+
+          this.controls.update();
+          this.renderer.render(this.scene, this.camera);
+          if (this.isSoftwareGl) this.afterDraw(this.tick);
+          else requestAnimationFrame(this.tick);
+        };
+      }
+
+      /* =========================================================================
+         5. BOUCLE D'ANIMATION 3D AUTONOME
+         ========================================================================= */
+      const engine = new PontColbertEngine(document.getElementById('canvas-mount'));
+
+      let stepIdx = 0;
+      function runSequenceStep(idx) {
+        stepIdx = idx % ANIMATION_SEQUENCE.length;
+        const step = ANIMATION_SEQUENCE[stepIdx];
+        engine.flyTo(step.cam);
+        engine.setState({
+          signal: step.mech.signal,
+          barriers: step.mech.barriers,
+          lift: step.mech.lift,
+          tilt: step.mech.tilt,
+          rot: step.mech.rot,
+          boat: step.mech.boat,
+          flow: step.mech.flow,
+          cutaway: step.cutaway ? 1 : 0,
+          selectedMach: step.highlight || null,
+        });
+        window.setTimeout(() => runSequenceStep(stepIdx + 1), step.duration);
+      }
+
+      runSequenceStep(0);
+      })().catch((err) => {
+        console.error(err);
+      });
+    </script>
+  </body>
+</html>
